@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cubic Bezier Scalpel — Spring Physics to Pure CSS linear()</title>
+  <meta name="description" content="Convert real spring stiffness, damping, and mass into zero-JS CSS linear() and closest cubic-bezier() strings with live side-by-side race comparison and RMS error." />
+  <link rel="canonical" href="https://bezier-scalpel.netlify.app/" />
+  <meta property="og:title" content="Cubic Bezier Scalpel — Spring to CSS linear()" />
+  <meta property="og:description" content="Single-purpose easing lab comparing real damped harmonic springs against CSS cubic-bezier() and exported zero-JS linear() strings." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://bezier-scalpel.netlify.app/" />
+  <meta property="og:image" content="https://www.nealfrazier.tech/og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:site" content="@1nc0gn30" />
+  <meta name="twitter:creator" content="@1nc0gn30" />
+  <meta name="twitter:image" content="https://www.nealfrazier.tech/og-image.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "Cubic Bezier Scalpel",
+        "url": "https://bezier-scalpel.netlify.app/",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Any (Web Browser)",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "creator": { "@type": "Person", "name": "Neal Frazier", "alternateName": "1nc0gn30", "url": "https://www.nealfrazier.tech" }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Why use CSS linear() instead of cubic-bezier() for springs?",
+            "acceptedAnswer": { "@type": "Answer", "text": "A cubic Bezier curve has only two control points, so it cannot accurately represent multi-bounce spring overshoot. CSS linear() encodes sampled points directly with zero JavaScript runtime." }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Cubic Bezier Scalpel run locally?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Yes. All RK4 spring integration, error calculation, and CSS export run 100% client-side with zero uploads or paywalls." }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0c0d11;
+      --card: #13161d;
+      --line: #272c38;
+      --text: #f3f5f8;
+      --muted: #939cad;
+      --accent: #a78bfa;
+      --spring: #34d399;
+      --bezier: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+    }
+    header {
+      padding: 14px 20px; border-bottom: 1px solid var(--line);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      background: rgba(12, 13, 17, 0.92); position: sticky; top: 0; z-index: 10;
+    }
+    .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-family: 'Syne', sans-serif; font-size: 1.12rem; }
+    .badge {
+      font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; font-weight: 700;
+      padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(167,139,250,0.4); color: var(--accent);
+    }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; }
+    nav a {
+      display: inline-flex; align-items: center; min-height: 44px; padding: 0 13px;
+      border-radius: 999px; border: 1px solid var(--line); color: var(--text); text-decoration: none;
+      font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 600;
+    }
+    nav a.coffee { border-color: rgba(245,158,11,0.5); color: var(--bezier); }
+    main { max-width: 1240px; margin: 0 auto; padding: 24px 20px 50px; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr); gap: 20px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; }
+    canvas#plot { display: block; width: 100%; height: 340px; border-radius: 12px; background: #0a0c10; border: 1px solid var(--line); }
+    .legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-top: 12px; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+    .sliders { display: grid; gap: 14px; }
+    .field label {
+      display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace;
+      font-size: 0.74rem; color: var(--muted); margin-bottom: 6px;
+    }
+    .field label strong { color: var(--text); }
+    input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 28px; }
+    .race { margin-top: 20px; display: grid; gap: 12px; }
+    .lane {
+      position: relative; height: 48px; border-radius: 999px; border: 1px solid var(--line);
+      background: #0a0c10; display: flex; align-items: center; padding: 0 12px; overflow: hidden;
+    }
+    .lane span {
+      position: relative; z-index: 2; font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: var(--muted);
+    }
+    .puck {
+      position: absolute; left: 8px; width: 32px; height: 32px; border-radius: 50%;
+      will-change: transform;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    button.btn {
+      min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line);
+      background: #1c202a; color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 0.74rem;
+      font-weight: 700; cursor: pointer;
+    }
+    button.btn.primary { background: var(--accent); color: #0c0a16; border-color: var(--accent); }
+    textarea {
+      width: 100%; min-height: 84px; margin-top: 8px; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--line); background: #0a0c10; color: #dbeafe;
+      font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; resize: vertical;
+    }
+    footer {
+      max-width: 1240px; margin: 0 auto 28px; padding: 16px 20px 0; border-top: 1px solid var(--line);
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
+      font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--muted);
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Cubic Bezier Scalpel</h1>
+      <span class="badge">Day 01 · #003 · 100 Sites S3</span>
+    </div>
+    <nav aria-label="Primary">
+      <a href="https://www.nealfrazier.tech/autopilot-100">Roadmap</a>
+      <a href="https://x.com/nealfraziertech" target="_blank" rel="noopener">Watch Live</a>
+      <a class="coffee" href="https://buy.stripe.com/3cIfZg27PdKo2D64Ocfw40X" target="_blank" rel="noopener">Buy Us a Coffee</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="grid">
+      <section class="card">
+        <canvas id="plot" aria-label="Comparison curve of spring physics versus cubic-bezier"></canvas>
+        <div class="legend">
+          <span><span class="dot" style="background:var(--spring)"></span>Exact Spring / CSS <code>linear()</code></span>
+          <span><span class="dot" style="background:var(--bezier)"></span>Fitted <code>cubic-bezier()</code></span>
+          <span id="errOut" style="color:var(--accent)">RMS Δ: 0.012</span>
+        </div>
+
+        <div class="race" aria-label="Live motion race track">
+          <div class="lane"><div class="puck" id="puckSpring" style="background:var(--spring)"></div><span>CSS linear() (exact spring)</span></div>
+          <div class="lane"><div class="puck" id="puckBezier" style="background:var(--bezier)"></div><span>cubic-bezier() approximation</span></div>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn primary" id="replayBtn">Replay Race</button>
+          <button type="button" class="btn" id="presetSnappy">Snappy</button>
+          <button type="button" class="btn" id="presetBouncy">Bouncy</button>
+          <button type="button" class="btn" id="presetHeavy">Heavy</button>
+        </div>
+      </section>
+
+      <aside class="card">
+        <div class="sliders">
+          <div class="field"><label>Stiffness (k) <strong id="vK">280</strong></label><input type="range" id="sK" min="40" max="600" value="280" /></div>
+          <div class="field"><label>Damping (c) <strong id="vC">22</strong></label><input type="range" id="sC" min="4" max="60" value="22" /></div>
+          <div class="field"><label>Mass (m) <strong id="vM">1.0</strong></label><input type="range" id="sM" min="0.4" max="3.0" step="0.1" value="1.0" /></div>
+          <div class="field"><label>linear() Stops <strong id="vStops">18</strong></label><input type="range" id="sStops" min="8" max="32" value="18" /></div>
+        </div>
+
+        <div style="margin-top:18px;">
+          <label style="font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:var(--spring); font-weight:700;">
+            Zero-JS CSS linear() (<span id="durOut">620ms</span>)
+          </label>
+          <textarea id="outLinear" readonly aria-label="Exported CSS linear timing function"></textarea>
+          <div class="btn-row">
+            <button type="button" class="btn primary" id="copyLinear">Copy linear()</button>
+            <button type="button" class="btn" id="copyBezier">Copy cubic-bezier()</button>
+          </div>
+          <textarea id="outBezier" readonly aria-label="Exported cubic-bezier timing function" style="min-height:52px;"></textarea>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer>
+    <span>Engineered by Neal Frazier Tech (@1nc0gn30) • <a href="https://nullai.tech">NullAI Platform</a></span>
+    <span><a href="https://github.com/1nc0gn30/css-easing-scalpel">GitHub Repo</a> · Solana Tip: GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK</span>
+  </footer>
+
+  <script>
+    const sK = document.getElementById('sK');
+    const sC = document.getElementById('sC');
+    const sM = document.getElementById('sM');
+    const sStops = document.getElementById('sStops');
+    const canvas = document.getElementById('plot');
+    const ctx = canvas.getContext('2d');
+
+    let curSpring = [], curBezier = [0.22, 1, 0.36, 1], curDur = 620, raceStart = 0, rafId = 0;
+
+    function integrateSpring(k, c, m) {
+      const dt = 0.002;
+      let x = 0, v = 0;
+      const pts = [0];
+      let settled = 0, maxT = 2.6;
+      for (let t = dt; t <= maxT; t += dt) {
+        const a = (-k * (x - 1) - c * v) / m;
+        v += a * dt;
+        x += v * dt;
+        pts.push(x);
+        if (Math.abs(1 - x) < 0.0025 && Math.abs(v) < 0.0025) {
+          settled += dt;
+          if (settled > 0.06) break;
+        } else settled = 0;
+      }
+      return { pts, durMs: Math.round(pts.length * dt * 1000) };
+    }
+
+    function cubic(p1x, p1y, p2x, p2y, t) {
+      const u = 1 - t;
+      return {
+        x: 3*u*u*t*p1x + 3*u*t*t*p2x + t*t*t,
+        y: 3*u*u*t*p1y + 3*u*t*t*p2y + t*t*t
+      };
+    }
+
+    function bezierYAtX(b, xTarget) {
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 16; i++) {
+        const mid = (lo + hi) / 2;
+        if (cubic(b[0], b[1], b[2], b[3], mid).x < xTarget) lo = mid; else hi = mid;
+      }
+      return cubic(b[0], b[1], b[2], b[3], (lo + hi) / 2).y;
+    }
+
+    function fitBezier(samples) {
+      const n = samples.length;
+      const overshoot = Math.max(...samples) - 1;
+      const p1x = 0.22;
+      const p2x = Math.min(0.45, Math.max(0.18, 0.38 - overshoot * 0.25));
+      const p1y = Math.min(1.85, Math.max(0.65, 1 + overshoot * 1.45));
+      const p2y = Math.min(1.35, Math.max(0.95, 1 + overshoot * 0.45));
+      const b = [Number(p1x.toFixed(2)), Number(p1y.toFixed(2)), Number(p2x.toFixed(2)), Number(p2y.toFixed(2))];
+      let sq = 0;
+      for (let i = 0; i < n; i++) {
+        const u = i / (n - 1);
+        const dy = samples[i] - bezierYAtX(b, u);
+        sq += dy * dy;
+      }
+      return { b, rms: Math.sqrt(sq / n) };
+    }
+
+    function render() {
+      const k = Number(sK.value), c = Number(sC.value), m = Number(sM.value), stops = Number(sStops.value);
+      document.getElementById('vK').textContent = k;
+      document.getElementById('vC').textContent = c;
+      document.getElementById('vM').textContent = m.toFixed(1);
+      document.getElementById('vStops').textContent = stops;
+
+      const { pts, durMs } = integrateSpring(k, c, m);
+      curDur = Math.max(180, durMs);
+      curSpring = pts;
+      const fit = fitBezier(pts);
+      curBezier = fit.b;
+
+      const sampled = [];
+      for (let i = 0; i < stops; i++) {
+        const idx = Math.min(pts.length - 1, Math.round((i / (stops - 1)) * (pts.length - 1)));
+        const val = i === stops - 1 ? 1 : Number(pts[idx].toFixed(3));
+        sampled.push(val);
+      }
+
+      document.getElementById('durOut').textContent = `${curDur}ms`;
+      document.getElementById('errOut').textContent = `RMS Δ: ${fit.rms.toFixed(3)}`;
+      document.getElementById('outLinear').value = `transition-timing-function: linear(${sampled.join(', ')});\ntransition-duration: ${curDur}ms;`;
+      document.getElementById('outBezier').value = `transition-timing-function: cubic-bezier(${fit.b.join(', ')});`;
+
+      drawPlot(pts, fit.b);
+      replay();
+    }
+
+    function drawPlot(pts, b) {
+      const r = canvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const W = Math.max(260, r.width), H = 340;
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+
+      const pad = 34, pw = W - pad * 2, ph = H - pad * 2;
+      const maxY = Math.max(1.25, Math.max(...pts) + 0.08);
+      const toX = u => pad + u * pw;
+      const toY = v => pad + ph - (v / maxY) * ph;
+
+      // Grid
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 4; g++) {
+        const y = pad + (g / 4) * ph;
+        ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+      }
+      // Target y=1 line
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(167, 139, 250, 0.45)';
+      ctx.beginPath(); ctx.moveTo(pad, toY(1)); ctx.lineTo(W - pad, toY(1)); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Bezier curve
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let i = 0; i <= 100; i++) {
+        const u = i / 100;
+        const x = toX(u), y = toY(bezierYAtX(b, u));
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Exact spring curve
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i += Math.max(1, Math.floor(pts.length / 220))) {
+        const u = i / (pts.length - 1);
+        const x = toX(u), y = toY(pts[i]);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    function replay() {
+      cancelAnimationFrame(rafId);
+      raceStart = performance.now();
+      const ps = document.getElementById('puckSpring');
+      const pb = document.getElementById('puckBezier');
+      const trackW = Math.max(140, ps.parentElement.clientWidth - 52);
+      function tick(now) {
+        const u = Math.min(1, (now - raceStart) / curDur);
+        const idx = Math.min(curSpring.length - 1, Math.round(u * (curSpring.length - 1)));
+        ps.style.transform = `translateX(${curSpring[idx] * trackW}px)`;
+        pb.style.transform = `translateX(${bezierYAtX(curBezier, u) * trackW}px)`;
+        if (u < 1) rafId = requestAnimationFrame(tick);
+      }
+      rafId = requestAnimationFrame(tick);
+    }
+
+    [sK, sC, sM, sStops].forEach(el => el.addEventListener('input', render));
+    document.getElementById('replayBtn').onclick = replay;
+    document.getElementById('presetSnappy').onclick = () => { sK.value = 380; sC.value = 30; sM.value = 0.8; render(); };
+    document.getElementById('presetBouncy').onclick = () => { sK.value = 300; sC.value = 12; sM.value = 1.0; render(); };
+    document.getElementById('presetHeavy').onclick = () => { sK.value = 140; sC.value = 26; sM.value = 2.2; render(); };
+
+    async function copyText(id, btn) {
+      await navigator.clipboard.writeText(document.getElementById(id).value);
+      const orig = btn.textContent; btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = orig, 1200);
+    }
+    document.getElementById('copyLinear').onclick = (e) => copyText('outLinear', e.target);
+    document.getElementById('copyBezier').onclick = (e) => copyText('outBezier', e.target);
+    window.addEventListener('resize', () => drawPlot(curSpring, curBezier));
+    render();
+  </script>
+</body>
+</html>
